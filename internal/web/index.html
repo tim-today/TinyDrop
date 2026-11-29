@@ -812,6 +812,32 @@
       box-shadow: 0 24px 60px rgba(0,0,0,0.65);
       animation: popIn 0.16s ease-out;
     }
+    .modal-card-lg {
+      max-width: 580px;
+      max-height: 86vh;
+      overflow-y: auto;
+    }
+    .modal-card-qr {
+      max-width: 430px;
+    }
+    .modal-close-btn {
+      width: 28px;
+      height: 28px;
+      border-radius: 8px;
+      border: 1px solid var(--border);
+      background: transparent;
+      color: var(--muted);
+      font-size: 14px;
+      cursor: pointer;
+      display: inline-flex;
+      align-items: center;
+      justify-content: center;
+      transition: all 0.14s;
+    }
+    .modal-close-btn:hover {
+      background: rgba(148, 163, 184, 0.16);
+      color: var(--text);
+    }
     @keyframes popIn {
       from { transform: scale(0.95); opacity: 0; }
       to { transform: scale(1); opacity: 1; }
@@ -1161,27 +1187,24 @@
         </div>
       </div>
       <div class="header-actions">
-        <a class="gh-link" href="https://github.com/tim-today/TinyDrop" target="_blank" rel="noopener" title="View TinyDrop on GitHub">
-          <svg width="14" height="14" viewBox="0 0 24 24" fill="currentColor"><path d="M12 .3a12 12 0 0 0-3.8 23.4c.6.1.8-.3.8-.6v-2c-3.3.7-4-1.6-4-1.6-.6-1.4-1.4-1.8-1.4-1.8-1-.7.1-.7.1-.7 1.2.1 1.8 1.2 1.8 1.2 1 1.8 2.8 1.3 3.5 1 .1-.8.4-1.3.7-1.6-2.7-.3-5.5-1.3-5.5-6 0-1.2.5-2.3 1.3-3.1-.2-.4-.6-1.6 0-3.2 0 0 1-.3 3.4 1.2a11.5 11.5 0 0 1 6 0c2.3-1.5 3.3-1.2 3.3-1.2.6 1.6.2 2.8 0 3.2.9.8 1.3 1.9 1.3 3.2 0 4.6-2.8 5.6-5.5 5.9.5.4.9 1.1.9 2.2v3.3c0 .3.1.7.8.6A12 12 0 0 0 12 .3"/></svg>
-          <span>GitHub</span>
-        </a>
-        <span id="keepAliveBadge" class="badge badge-client" title="Auto Keep-Alive Watchdog Active">⚡ Keep-Alive</span>
-        <button class="btn btn-sm" onclick="refreshAll()">🔄 Refresh</button>
         <button id="openTempFinderBtn" class="btn btn-sm" style="display:none;" onclick="openFinder('', '', true)">📂 Temp Folder</button>
-        <button id="toggleAdminConfigBtn" class="btn btn-sm" style="display:none;" onclick="toggleAdminSection()">⚙️ Settings</button>
-        <button id="toggleQrBtn" class="btn btn-sm" style="display:none;" onclick="toggleQrSection()">
+        <button id="toggleAdminConfigBtn" class="btn btn-sm" style="display:none;" onclick="openSettingsModal()">⚙️ Settings</button>
+        <button id="toggleQrBtn" class="btn btn-sm" style="display:none;" onclick="openQrModal()">
           <svg width="13" height="13" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"><rect x="3" y="3" width="7" height="7" rx="1"/><rect x="14" y="3" width="7" height="7" rx="1"/><rect x="3" y="14" width="7" height="7" rx="1"/><path d="M14 14h3v3h-3zM20 14v3h-3M14 20h7"/></svg>
-          <span id="toggleQrBtnText">QR Code</span>
+          <span>QR Code</span>
         </button>
       </div>
     </header>
 
-    <!-- PC Server Admin Panel (Default Hidden, Toggle via Settings Button) -->
-    <section id="adminSection" class="admin-grid" style="display:none;">
-      <div class="panel">
-        <div class="panel-title">
+    <!-- Settings Modal Dialog -->
+    <div id="settingsModal" class="modal-overlay" style="display:none;" onclick="if(event.target===this) closeSettingsModal()">
+      <div class="modal-card modal-card-lg">
+        <div class="panel-title" style="margin-bottom:16px;">
           <span>⚙️ Sharing & Access Control</span>
-          <span style="font-size:11px;color:var(--muted);font-weight:normal;">Applied Instantly</span>
+          <div style="display:flex;align-items:center;gap:10px;">
+            <span style="font-size:11px;color:var(--muted);font-weight:normal;">Applied Instantly</span>
+            <button class="modal-close-btn" onclick="closeSettingsModal()" title="Close">✕</button>
+          </div>
         </div>
         <div class="config-rows">
           <div class="config-row">
@@ -1285,13 +1308,14 @@
           </div>
         </div>
       </div>
-    </section>
+    </div>
 
-    <!-- Collapsible Connect QR & Access PIN Panel (Default Hidden, Toggle via QR Code Button) -->
-    <section id="qrSection" class="qr-drawer" style="display:none;">
-      <div class="panel">
-        <div class="panel-title" style="margin-bottom:10px;">
+    <!-- QR Code & Access PIN Modal Dialog -->
+    <div id="qrModal" class="modal-overlay" style="display:none;" onclick="if(event.target===this) closeQrModal()">
+      <div class="modal-card modal-card-qr">
+        <div class="panel-title" style="margin-bottom:14px;">
           <span>📱 Scan to Connect (LAN & Tailscale)</span>
+          <button class="modal-close-btn" onclick="closeQrModal()" title="Close">✕</button>
         </div>
         <div class="qr-box">
           <div id="addrTabs" class="addr-tabs"></div>
@@ -1307,7 +1331,7 @@
           </div>
         </div>
       </div>
-    </section>
+    </div>
 
     <!-- Shared Textbox / Cross-Device Clipboard -->
     <section id="textpadSection" class="textpad-card">
@@ -1482,37 +1506,33 @@
       textIsLocalEdit: false
     };
 
-    function toggleAdminSection() {
+    function openSettingsModal() {
       if (!state.isAdmin) return;
-      state.showAdminPanel = !state.showAdminPanel;
-      const sec = document.getElementById('adminSection');
-      const btn = document.getElementById('toggleAdminConfigBtn');
-      sec.style.display = state.showAdminPanel ? 'block' : 'none';
-      if (state.showAdminPanel) {
-        btn.classList.add('btn-primary');
-        btn.textContent = '⚙️ Hide Settings';
-      } else {
-        btn.classList.remove('btn-primary');
-        btn.textContent = '⚙️ Settings';
-      }
+      document.getElementById('settingsModal').style.display = 'flex';
     }
 
-    function toggleQrSection() {
-      if (!state.isAdmin) return;
-      state.showQrPanel = !state.showQrPanel;
-      const sec = document.getElementById('qrSection');
-      const btn = document.getElementById('toggleQrBtn');
-      const txt = document.getElementById('toggleQrBtnText');
-      sec.style.display = state.showQrPanel ? 'block' : 'none';
-      if (state.showQrPanel) {
-        btn.classList.add('btn-primary');
-        if (txt) txt.textContent = 'Hide QR';
-        renderAddressesAndQR();
-      } else {
-        btn.classList.remove('btn-primary');
-        if (txt) txt.textContent = 'QR Code';
-      }
+    function closeSettingsModal() {
+      document.getElementById('settingsModal').style.display = 'none';
     }
+
+    function openQrModal() {
+      if (!state.isAdmin) return;
+      document.getElementById('qrModal').style.display = 'flex';
+      renderAddressesAndQR();
+    }
+
+    function closeQrModal() {
+      document.getElementById('qrModal').style.display = 'none';
+    }
+
+    document.addEventListener('keydown', (e) => {
+      if (e.key === 'Escape') {
+        closeSettingsModal();
+        closeQrModal();
+        closeFileModal();
+        closeUploadDropdown();
+      }
+    });
 
     function applyUITheme(theme) {
       const t = (theme === 'dark') ? 'dark' : 'light';
@@ -1614,8 +1634,6 @@
         roleBadge.className = 'badge badge-readonly';
       }
 
-      document.getElementById('adminSection').style.display = (state.isAdmin && state.showAdminPanel) ? 'block' : 'none';
-      document.getElementById('qrSection').style.display = (state.isAdmin && state.showQrPanel) ? 'block' : 'none';
       document.getElementById('openTempFinderBtn').style.display = state.isAdmin ? 'inline-flex' : 'none';
       document.getElementById('toggleAdminConfigBtn').style.display = state.isAdmin ? 'inline-flex' : 'none';
       document.getElementById('toggleQrBtn').style.display = state.isAdmin ? 'inline-flex' : 'none';
