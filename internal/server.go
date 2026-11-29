@@ -43,7 +43,7 @@ type ServerManager struct {
 func NewServerManager(cm *ConfigManager) *ServerManager {
 	return &ServerManager{
 		CM:         cm,
-		AppVersion: "v1.0.10",
+		AppVersion: "v1.0.11",
 		stopChan:   make(chan struct{}),
 		sseClients: make(map[chan string]struct{}),
 		textSeq:    time.Now().UnixMilli(),
@@ -312,6 +312,7 @@ func (sm *ServerManager) handleStatus(w http.ResponseWriter, r *http.Request) {
 		"port":              cfg.Port,
 		"auto_keep_alive":   cfg.AutoKeepAlive,
 		"autostart":         IsAutostartEnabled(),
+		"ui_theme":          cfg.UITheme,
 	}
 
 	if admin {
@@ -982,6 +983,8 @@ func (sm *ServerManager) addLocalPathsToShare(paths []string) (int, error) {
 		_ = sm.CM.Update(func(c *Config) {
 			c.Items = append(newItems, c.Items...)
 		})
+	}
+	if added > 0 {
 		sm.BroadcastFilesChanged("add_paths", "")
 	}
 	return added, nil
@@ -994,7 +997,7 @@ func (sm *ServerManager) handlePCPick(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	var req struct {
-		Type string `json:"type"` // "file", "dir", "temp_dir"
+		Type string `json:"type"` // "any", "file", "dir", "temp_dir"
 	}
 	_ = json.NewDecoder(r.Body).Decode(&req)
 
@@ -1013,6 +1016,25 @@ func (sm *ServerManager) handlePCPick(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 
+	if req.Type == "any" {
+		paths, unsupported, err := PickSystemPathsAny()
+		if err != nil {
+			writeJSON(w, http.StatusBadRequest, map[string]string{"error": err.Error()})
+			return
+		}
+		if unsupported {
+			writeJSON(w, http.StatusOK, map[string]interface{}{"ok": false, "unsupported_any": true})
+			return
+		}
+		if len(paths) == 0 {
+			writeJSON(w, http.StatusOK, map[string]interface{}{"ok": true, "added": 0})
+			return
+		}
+		added, _ := sm.addLocalPathsToShare(paths)
+		writeJSON(w, http.StatusOK, map[string]interface{}{"ok": true, "added": added, "mode": cfg.ShareMode})
+		return
+	}
+
 	paths, err := PickSystemPaths(req.Type == "dir")
 	if err != nil {
 		writeJSON(w, http.StatusBadRequest, map[string]string{"error": err.Error()})
@@ -1023,7 +1045,7 @@ func (sm *ServerManager) handlePCPick(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	added, _ := sm.addLocalPathsToShare(paths)
-	writeJSON(w, http.StatusOK, map[string]interface{}{"ok": true, "added": added})
+	writeJSON(w, http.StatusOK, map[string]interface{}{"ok": true, "added": added, "mode": cfg.ShareMode})
 }
 
 func (sm *ServerManager) handlePCAddPaths(w http.ResponseWriter, r *http.Request) {
@@ -1106,6 +1128,7 @@ func (sm *ServerManager) handlePCConfig(w http.ResponseWriter, r *http.Request) 
 		TempDir         *string `json:"temp_dir"`
 		AutoKeepAlive   *bool   `json:"auto_keep_alive"`
 		Autostart       *bool   `json:"autostart"`
+		UITheme         *string `json:"ui_theme"`
 	}
 	if err := json.NewDecoder(r.Body).Decode(&req); err != nil {
 		writeJSON(w, http.StatusBadRequest, map[string]string{"error": "Invalid config parameters"})
@@ -1162,6 +1185,9 @@ func (sm *ServerManager) handlePCConfig(w http.ResponseWriter, r *http.Request) 
 		}
 		if req.Autostart != nil {
 			c.Autostart = *req.Autostart
+		}
+		if req.UITheme != nil && (*req.UITheme == "light" || *req.UITheme == "dark") {
+			c.UITheme = *req.UITheme
 		}
 	})
 

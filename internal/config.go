@@ -33,6 +33,7 @@ type Config struct {
 	TempDir             string      `json:"temp_dir"`
 	AutoKeepAlive       bool        `json:"auto_keep_alive"`
 	Autostart           bool        `json:"autostart"`
+	UITheme             string      `json:"ui_theme"` // "light" (default) or "dark"
 	AdminSecret         string      `json:"admin_secret"`
 	SharedText          string      `json:"shared_text"`
 	SharedTextUpdatedAt int64       `json:"shared_text_updated_at"`
@@ -76,6 +77,7 @@ func NewConfigManager() (*ConfigManager, error) {
 			ShareMode:       "map",
 			TempDir:         defaultTemp,
 			AutoKeepAlive:   true,
+			UITheme:         "light",
 			AdminSecret:     GenerateRandomHex(16),
 			Items:           []ShareItem{},
 		},
@@ -106,6 +108,9 @@ func NewConfigManager() (*ConfigManager, error) {
 	}
 	if cm.Config.ShareMode != "map" && cm.Config.ShareMode != "copy" {
 		cm.Config.ShareMode = "map"
+	}
+	if cm.Config.UITheme != "light" && cm.Config.UITheme != "dark" {
+		cm.Config.UITheme = "light"
 	}
 	if cm.Config.TempDir == "" {
 		cm.Config.TempDir = defaultTemp

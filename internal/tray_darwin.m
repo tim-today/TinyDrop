@@ -116,3 +116,39 @@ void stopMacTray(void) {
         [NSApp terminate:nil];
     });
 }
+
+char* pickMacPathsNative(int canChooseFiles, int canChooseDirs) {
+    __block char *resultStr = NULL;
+    void (^block)(void) = ^{
+        @autoreleasepool {
+            [NSApp activateIgnoringOtherApps:YES];
+            NSOpenPanel *panel = [NSOpenPanel openPanel];
+            [panel setCanChooseFiles:(canChooseFiles != 0)];
+            [panel setCanChooseDirectories:(canChooseDirs != 0)];
+            [panel setAllowsMultipleSelection:YES];
+            [panel setResolvesAliases:YES];
+            [panel setTreatsFilePackagesAsDirectories:NO];
+            [panel setPrompt:@"Share"];
+            [panel setMessage:@"Select files or folders to share in TinyDrop:"];
+            if ([panel runModal] == NSModalResponseOK) {
+                NSMutableArray<NSString *> *paths = [NSMutableArray array];
+                for (NSURL *url in [panel URLs]) {
+                    if ([url path] != nil) {
+                        [paths addObject:[url path]];
+                    }
+                }
+                NSString *joined = [paths componentsJoinedByString:@"\n"];
+                const char *utf8 = [joined UTF8String];
+                if (utf8 != NULL) {
+                    resultStr = strdup(utf8);
+                }
+            }
+        }
+    };
+    if ([NSThread isMainThread]) {
+        block();
+    } else {
+        dispatch_sync(dispatch_get_main_queue(), block);
+    }
+    return resultStr;
+}

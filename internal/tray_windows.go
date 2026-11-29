@@ -269,3 +269,7 @@ func RunSystemTray(sm *ServerManager) {
 		procDispatchMessageW.Call(uintptr(unsafe.Pointer(&m)))
 	}
 }
+
+func PickSystemPathsAny() ([]string, bool, error) {
+	return nil, true, nil
+}

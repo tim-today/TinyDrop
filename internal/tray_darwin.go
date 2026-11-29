@@ -6,14 +6,18 @@ package internal
 #cgo CFLAGS: -x objective-c -mmacosx-version-min=11.0
 #cgo LDFLAGS: -framework Cocoa -mmacosx-version-min=11.0
 
+#include <stdlib.h>
+
 void runMacTray(const void *iconBytes, int iconLen);
 void stopMacTray(void);
+char* pickMacPathsNative(int canChooseFiles, int canChooseDirs);
 */
 import "C"
 import (
 	_ "embed"
 	"fmt"
 	"os"
+	"strings"
 	"unsafe"
 )
 
@@ -82,4 +86,27 @@ func RunSystemTray(sm *ServerManager) {
 		ptr = unsafe.Pointer(&macTrayIconPNG[0])
 	}
 	C.runMacTray(ptr, C.int(len(macTrayIconPNG)))
+}
+
+// PickSystemPathsAny opens the native macOS NSOpenPanel on the Cocoa main thread,
+// allowing full folder navigation (double-click into deep folders) and multi-selection of both files and folders.
+func PickSystemPathsAny() ([]string, bool, error) {
+	cStr := C.pickMacPathsNative(1, 1)
+	if cStr == nil {
+		return nil, false, nil
+	}
+	defer C.free(unsafe.Pointer(cStr))
+	raw := strings.TrimSpace(C.GoString(cStr))
+	if raw == "" {
+		return nil, false, nil
+	}
+	lines := strings.Split(raw, "\n")
+	var res []string
+	for _, l := range lines {
+		l = strings.TrimSpace(l)
+		if l != "" {
+			res = append(res, strings.TrimRight(l, "/"))
+		}
+	}
+	return res, false, nil
 }
