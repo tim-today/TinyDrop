@@ -43,7 +43,7 @@ type ServerManager struct {
 func NewServerManager(cm *ConfigManager) *ServerManager {
 	return &ServerManager{
 		CM:         cm,
-		AppVersion: "v1.0.12",
+		AppVersion: "v1.0.13",
 		stopChan:   make(chan struct{}),
 		sseClients: make(map[chan string]struct{}),
 		textSeq:    time.Now().UnixMilli(),
@@ -147,6 +147,7 @@ func (sm *ServerManager) startServerInstance() {
 	mux.HandleFunc("/api/files/download", sm.handleDownload)
 	mux.HandleFunc("/api/pc/pick", sm.handlePCPick)
 	mux.HandleFunc("/api/pc/add-paths", sm.handlePCAddPaths)
+	mux.HandleFunc("/api/pc/resolve-drop", sm.handlePCResolveDrop)
 	mux.HandleFunc("/api/pc/open-finder", sm.handlePCOpenFinder)
 	mux.HandleFunc("/api/pc/open-dashboard", sm.handlePCOpenDashboard)
 	mux.HandleFunc("/api/pc/config", sm.handlePCConfig)
@@ -1060,6 +1061,45 @@ func (sm *ServerManager) handlePCAddPaths(w http.ResponseWriter, r *http.Request
 	_ = json.NewDecoder(r.Body).Decode(&req)
 	added, _ := sm.addLocalPathsToShare(req.Paths)
 	writeJSON(w, http.StatusOK, map[string]interface{}{"ok": true, "added": added})
+}
+
+func (sm *ServerManager) handlePCResolveDrop(w http.ResponseWriter, r *http.Request) {
+	cfg := sm.CM.GetSnapshot()
+	if !sm.isAdmin(r, cfg) {
+		writeJSON(w, http.StatusForbidden, map[string]string{"error": "Host admin permission required"})
+		return
+	}
+	if cfg.ShareMode != "map" {
+		writeJSON(w, http.StatusOK, map[string]interface{}{"ok": true, "mapped_indices": []int{}, "added": 0})
+		return
+	}
+
+	var req struct {
+		Items []DroppedItemProbe `json:"items"`
+	}
+	if err := json.NewDecoder(r.Body).Decode(&req); err != nil {
+		writeJSON(w, http.StatusBadRequest, map[string]string{"error": "Invalid probe payload"})
+		return
+	}
+
+	var matchedPaths []string
+	var mappedIndices []int
+	for _, item := range req.Items {
+		if p := ResolveLocalDroppedPath(item, cfg.TempDir); p != "" {
+			matchedPaths = append(matchedPaths, p)
+			mappedIndices = append(mappedIndices, item.Index)
+		}
+	}
+
+	added := 0
+	if len(matchedPaths) > 0 {
+		added, _ = sm.addLocalPathsToShare(matchedPaths)
+	}
+	writeJSON(w, http.StatusOK, map[string]interface{}{
+		"ok":             true,
+		"mapped_indices": mappedIndices,
+		"added":          added,
+	})
 }
 
 func (sm *ServerManager) handlePCOpenFinder(w http.ResponseWriter, r *http.Request) {

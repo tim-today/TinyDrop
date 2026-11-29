@@ -2616,6 +2616,101 @@
       const items = e.dataTransfer.items;
       if (!items || items.length === 0) return;
 
+      async function readDirEntries(dirEntry) {
+        const reader = dirEntry.createReader();
+        return await new Promise(resolve => {
+          const all = [];
+          function readBatch() {
+            reader.readEntries(batch => {
+              if (!batch.length) resolve(all);
+              else { all.push(...batch); readBatch(); }
+            }, () => resolve(all));
+          }
+          readBatch();
+        });
+      }
+
+      async function collectSampleChildren(dirEntry, prefix, samples, limit = 3) {
+        if (samples.length >= limit) return;
+        const children = await readDirEntries(dirEntry);
+        for (const child of children) {
+          if (samples.length >= limit) break;
+          if (child.name && child.name.startsWith('.')) continue;
+          if (child.isFile) {
+            await new Promise(resolve => {
+              child.file(file => {
+                samples.push({
+                  rel_path: prefix + file.name,
+                  size: file.size,
+                  last_modified: file.lastModified || 0
+                });
+                resolve();
+              }, () => resolve());
+            });
+          } else if (child.isDirectory) {
+            await collectSampleChildren(child, prefix + child.name + '/', samples, limit);
+          }
+        }
+      }
+
+      const entries = [];
+      for (let i = 0; i < items.length; i++) {
+        if (items[i].webkitGetAsEntry) {
+          const entry = items[i].webkitGetAsEntry();
+          if (entry) entries.push(entry);
+        }
+      }
+
+      // On local PC Host in Zero-Copy Path Mapping mode (at root), try resolving original disk paths first
+      const mappedSet = new Set();
+      if (state.isAdmin && state.shareMode === 'map' && !state.currentItemID && entries.length > 0) {
+        const probes = [];
+        for (let i = 0; i < entries.length; i++) {
+          const entry = entries[i];
+          if (entry.isFile) {
+            const f = await new Promise(resolve => entry.file(resolve, () => resolve(null)));
+            if (f) {
+              probes.push({
+                index: i,
+                name: f.name,
+                is_dir: false,
+                size: f.size,
+                last_modified: f.lastModified || 0
+              });
+            }
+          } else if (entry.isDirectory) {
+            const samples = [];
+            await collectSampleChildren(entry, '', samples, 3);
+            probes.push({
+              index: i,
+              name: entry.name,
+              is_dir: true,
+              sample_children: samples
+            });
+          }
+        }
+
+        if (probes.length > 0) {
+          try {
+            const res = await fetch('/api/pc/resolve-drop', {
+              method: 'POST',
+              headers: getAuthHeaders(),
+              body: JSON.stringify({ items: probes })
+            });
+            if (res.ok) {
+              const data = await res.json();
+              const indices = data.mapped_indices || [];
+              indices.forEach(idx => mappedSet.add(idx));
+              if (indices.length > 0) {
+                showToast(`🔗 Shared ${indices.length} item(s) via Zero-Copy (no copy)`);
+                await loadFiles();
+              }
+            }
+          } catch (_) {}
+        }
+      }
+
+      // Upload remaining entries (or all entries for remote clients / copy mode / subdirectories)
       const files = [];
       const relPaths = [];
 
@@ -2630,36 +2725,21 @@
             }, () => resolve());
           });
         } else if (entry.isDirectory) {
-          const reader = entry.createReader();
-          const entries = await new Promise(resolve => {
-            const all = [];
-            function readBatch() {
-              reader.readEntries(batch => {
-                if (!batch.length) resolve(all);
-                else { all.push(...batch); readBatch(); }
-              }, () => resolve(all));
-            }
-            readBatch();
-          });
-          for (const child of entries) {
+          const children = await readDirEntries(entry);
+          for (const child of children) {
             await traverseEntry(child, prefix + entry.name + '/');
           }
         }
       }
 
-      const entries = [];
-      for (let i = 0; i < items.length; i++) {
-        if (items[i].webkitGetAsEntry) {
-          const entry = items[i].webkitGetAsEntry();
-          if (entry) entries.push(entry);
-        }
-      }
-
       if (entries.length > 0) {
-        for (const entry of entries) {
-          await traverseEntry(entry, '');
+        for (let i = 0; i < entries.length; i++) {
+          if (mappedSet.has(i)) continue;
+          await traverseEntry(entries[i], '');
         }
-        await uploadFileList(files, relPaths);
+        if (files.length > 0) {
+          await uploadFileList(files, relPaths);
+        }
       } else if (e.dataTransfer.files.length > 0) {
         await uploadFileList(e.dataTransfer.files);
       }
